@@ -40,8 +40,15 @@ const MOVED: i32 = 24;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Idle,
-    Lifted { wait: f64 },
-    Down { span: f64, reach: Reach, at: Point, still: f64 },
+    Lifted {
+        wait: f64,
+    },
+    Down {
+        span: f64,
+        reach: Reach,
+        at: Point,
+        still: f64,
+    },
 }
 
 pub struct Gesture {
@@ -53,14 +60,19 @@ pub struct Gesture {
 
 impl Gesture {
     pub fn new(feel: Feel) -> Self {
-        Self { motion: Motion::new(feel), owed: 0.0, state: State::Idle }
+        Self {
+            motion: Motion::new(feel),
+            owed: 0.0,
+            state: State::Idle,
+        }
     }
 
     pub fn wheel(&mut self, notches: f64, now: f64) {
-        if self.owed * notches < 0.0 {
+        self.motion.wheel(notches, now);
+        // A change of direction drops what the old direction still owes.
+        if self.owed != 0.0 && (self.owed > 0.0) != self.motion.is_zooming_in() {
             self.owed = 0.0;
         }
-        self.motion.wheel(notches, now);
     }
 
     /// True while [`tick`](Self::tick) has to be called regularly.
@@ -74,7 +86,12 @@ impl Gesture {
 
     /// Advances by `dt` seconds. `reach` tells how much room the fingers have
     /// at a position and is asked each time they are put down.
-    pub fn tick(&mut self, dt: f64, cursor: Point, reach: impl Fn(Point) -> Reach) -> Option<Frame> {
+    pub fn tick(
+        &mut self,
+        dt: f64,
+        cursor: Point,
+        reach: impl Fn(Point) -> Reach,
+    ) -> Option<Frame> {
         self.owed += self.motion.step(dt);
         match self.state {
             State::Idle => self.put_down(cursor, reach),
@@ -109,22 +126,44 @@ impl Gesture {
         }
         let reach = reach(cursor);
         // The spring starts from rest, so `owed` can still be zero here.
-        let zoom_in = if self.owed != 0.0 { self.owed > 0.0 } else { self.motion.is_zooming_in() };
+        let zoom_in = if self.owed != 0.0 {
+            self.owed > 0.0
+        } else {
+            self.motion.is_zooming_in()
+        };
         // Most of the room ahead, a little behind for a change of direction.
         let back = (reach.max / reach.min).powf(0.15);
-        let span = if zoom_in { reach.min * back } else { reach.max / back };
-        self.state = State::Down { span, reach, at: cursor, still: 0.0 };
+        let span = if zoom_in {
+            reach.min * back
+        } else {
+            reach.max / back
+        };
+        self.state = State::Down {
+            span,
+            reach,
+            at: cursor,
+            still: 0.0,
+        };
         Some(Frame::Down(span))
     }
 
     fn pinch(&mut self, dt: f64) -> Option<Frame> {
-        let State::Down { span, reach, still, .. } = &mut self.state else { return None };
+        let State::Down {
+            span, reach, still, ..
+        } = &mut self.state
+        else {
+            return None;
+        };
         if self.owed == 0.0 {
             *still += dt;
             // Resting fingers keep reporting, as on a real touchpad.
             return Some(Frame::Move(*span));
         }
-        let room = if self.owed > 0.0 { (reach.max / *span).ln() } else { (reach.min / *span).ln() };
+        let room = if self.owed > 0.0 {
+            (reach.max / *span).ln()
+        } else {
+            (reach.min / *span).ln()
+        };
         if room.abs() < 1e-6 {
             return Some(self.lift());
         }
@@ -149,7 +188,10 @@ impl Gesture {
 mod tests {
     use super::*;
 
-    const PAD: Reach = Reach { min: 1500.0, max: 8500.0 };
+    const PAD: Reach = Reach {
+        min: 1500.0,
+        max: 8500.0,
+    };
     const HERE: Point = Point { x: 100, y: 100 };
     const DT: f64 = 0.008;
 
@@ -181,7 +223,10 @@ mod tests {
                 Frame::Up => assert!(span.take().is_some(), "up while up"),
             }
             if let Some(s) = span {
-                assert!(s >= reach.min - 0.01 && s <= reach.max + 0.01, "off the pad: {s}");
+                assert!(
+                    s >= reach.min - 0.01 && s <= reach.max + 0.01,
+                    "off the pad: {s}"
+                );
             }
         }
         assert!(span.is_none(), "fingers left down");
@@ -189,7 +234,10 @@ mod tests {
     }
 
     fn plain() -> Feel {
-        Feel { acceleration: 0.0, ..Feel::default() }
+        Feel {
+            acceleration: 0.0,
+            ..Feel::default()
+        }
     }
 
     #[test]
@@ -198,7 +246,13 @@ mod tests {
             let mut g = Gesture::new(plain());
             g.wheel(dir, 0.0);
             let frames = run(&mut g);
-            assert_eq!(frames.iter().filter(|f| matches!(f, Frame::Down(_))).count(), 1);
+            assert_eq!(
+                frames
+                    .iter()
+                    .filter(|f| matches!(f, Frame::Down(_)))
+                    .count(),
+                1
+            );
             assert!((zoom(&frames, PAD) - dir * plain().per_notch).abs() < 1e-6);
         }
     }
@@ -251,7 +305,10 @@ mod tests {
 
     #[test]
     fn no_single_report_jumps() {
-        let mut g = Gesture::new(Feel { smoothing: 0.0, ..plain() });
+        let mut g = Gesture::new(Feel {
+            smoothing: 0.0,
+            ..plain()
+        });
         g.wheel(10.0, 0.0);
         let mut last = 0.0;
         for f in run(&mut g) {
@@ -264,6 +321,23 @@ mod tests {
                 Frame::Up => {}
             }
         }
+    }
+
+    #[test]
+    fn inverted_wheel_loses_nothing() {
+        let feel = Feel {
+            per_notch: -0.16,
+            ..plain()
+        };
+        let mut g = Gesture::new(feel);
+        let mut frames = vec![];
+        for i in 0..20 {
+            g.wheel(1.0, i as f64 * 0.016);
+            frames.extend(g.tick(DT, HERE, |_| PAD));
+            frames.extend(g.tick(DT, HERE, |_| PAD));
+        }
+        frames.extend(run(&mut g));
+        assert!((zoom(&frames, PAD) + 20.0 * 0.16).abs() < 1e-6);
     }
 
     #[test]

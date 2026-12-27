@@ -17,7 +17,11 @@ pub struct Feel {
 
 impl Default for Feel {
     fn default() -> Self {
-        Self { per_notch: 0.16, smoothing: 0.045, acceleration: 0.8 }
+        Self {
+            per_notch: 0.16,
+            smoothing: 0.045,
+            acceleration: 0.8,
+        }
     }
 }
 
@@ -42,7 +46,12 @@ pub struct Motion {
 
 impl Motion {
     pub fn new(feel: Feel) -> Self {
-        Self { feel, remaining: 0.0, velocity: 0.0, last_wheel: None }
+        Self {
+            feel,
+            remaining: 0.0,
+            velocity: 0.0,
+            last_wheel: None,
+        }
     }
 
     /// Adds wheel movement. `notches` is positive for zooming in and may be
@@ -199,7 +208,10 @@ mod tests {
 
     #[test]
     fn no_smoothing_is_immediate() {
-        let mut m = Motion::new(Feel { smoothing: 0.0, ..Feel::default() });
+        let mut m = Motion::new(Feel {
+            smoothing: 0.0,
+            ..Feel::default()
+        });
         m.wheel(1.0, 0.0);
         assert_eq!(m.step(0.008), Feel::default().per_notch);
         assert!(m.is_settled());

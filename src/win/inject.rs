@@ -93,7 +93,10 @@ fn user32(name: *const u8) -> Option<unsafe extern "system" fn() -> isize> {
 }
 
 fn missing(what: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::Unsupported, format!("{what} is not available"))
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!("{what} is not available"),
+    )
 }
 
 impl Injector {
@@ -118,8 +121,12 @@ impl Injector {
             kind,
             device,
             // SAFETY: the names above identify functions with these signatures.
-            inject: unsafe { transmute::<unsafe extern "system" fn() -> isize, InjectInput>(inject) },
-            destroy: unsafe { transmute::<unsafe extern "system" fn() -> isize, DestroyDevice>(destroy) },
+            inject: unsafe {
+                transmute::<unsafe extern "system" fn() -> isize, InjectInput>(inject)
+            },
+            destroy: unsafe {
+                transmute::<unsafe extern "system" fn() -> isize, DestroyDevice>(destroy)
+            },
             at: Point::default(),
             span: 0.0,
             started: Instant::now(),
@@ -134,12 +141,18 @@ impl Injector {
     /// Room for the fingers when a gesture is centred at `at`.
     pub fn reach(&self, at: Point) -> Reach {
         match self.kind {
-            Kind::Touchpad => Reach { min: 1_500.0, max: 8_500.0 },
+            Kind::Touchpad => Reach {
+                min: 1_500.0,
+                max: 8_500.0,
+            },
             Kind::Touchscreen => {
                 // Both fingers must stay on the monitor, equally far from the cursor.
                 let (left, right) = monitor_sides(at);
                 let half = (at.x - left).min(right - at.x).clamp(EDGE, 400) as f64;
-                Reach { min: 80.0, max: half * 2.0 }
+                Reach {
+                    min: 80.0,
+                    max: half * 2.0,
+                }
             }
         }
     }
@@ -158,14 +171,22 @@ impl Injector {
                 self.span = span;
                 self.started = Instant::now();
                 self.last_time = 0;
-                POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | if touchpad { 0 } else { POINTER_FLAG_DOWN }
+                POINTER_FLAG_INRANGE
+                    | POINTER_FLAG_INCONTACT
+                    | if touchpad { 0 } else { POINTER_FLAG_DOWN }
             }
             Frame::Move(span) => {
                 self.span = span;
-                POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | if touchpad { 0 } else { POINTER_FLAG_UPDATE }
+                POINTER_FLAG_INRANGE
+                    | POINTER_FLAG_INCONTACT
+                    | if touchpad { 0 } else { POINTER_FLAG_UPDATE }
             }
             Frame::Up => {
-                if touchpad { 0 } else { POINTER_FLAG_UP }
+                if touchpad {
+                    0
+                } else {
+                    POINTER_FLAG_UP
+                }
             }
         } | if touchpad { POINTER_FLAG_CONFIDENCE } else { 0 };
 
@@ -183,13 +204,23 @@ impl Injector {
             info.pointerId = id as u32;
             info.pointerFlags = flags;
             if touchpad {
-                info.ptHimetricLocation = POINT { x: PAD_WIDTH / 2 + dx, y: PAD_HEIGHT / 2 };
+                info.ptHimetricLocation = POINT {
+                    x: PAD_WIDTH / 2 + dx,
+                    y: PAD_HEIGHT / 2,
+                };
                 info.dwTime = self.last_time;
             } else {
                 // Relative to the top left corner of the virtual screen.
-                let (left, top) =
-                    unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN)) };
-                info.ptPixelLocation = POINT { x: self.at.x + dx - left, y: self.at.y - top };
+                let (left, top) = unsafe {
+                    (
+                        GetSystemMetrics(SM_XVIRTUALSCREEN),
+                        GetSystemMetrics(SM_YVIRTUALSCREEN),
+                    )
+                };
+                info.ptPixelLocation = POINT {
+                    x: self.at.x + dx - left,
+                    y: self.at.y - top,
+                };
             }
         }
         if unsafe { (self.inject)(self.device, contacts.as_ptr(), 2) } == 0 {
@@ -245,7 +276,8 @@ fn monitor_sides(at: Point) -> (i32, i32) {
     let mut info: MONITORINFO = unsafe { zeroed() };
     info.cbSize = size_of::<MONITORINFO>() as u32;
     let point = POINT { x: at.x, y: at.y };
-    let ok = unsafe { GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &mut info) };
+    let ok =
+        unsafe { GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &mut info) };
     if ok == 0 {
         return (at.x - 200, at.x + 200);
     }
