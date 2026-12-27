@@ -96,6 +96,10 @@ impl Motion {
         self.remaining == 0.0
     }
 
+    pub fn is_zooming_in(&self) -> bool {
+        self.remaining > 0.0
+    }
+
     pub fn stop(&mut self) {
         self.remaining = 0.0;
         self.velocity = 0.0;
