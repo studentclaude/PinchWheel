@@ -2,8 +2,9 @@ name: Derle ve test et
 
 on:
   push:
-    branches: [main]
+    branches: [main, tarayici-testi]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,6 +12,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Test
@@ -22,6 +24,9 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
       - name: Teshis
         run: target\release\pinchwheel.exe --diagnose
+      - name: Gercek tarayicida dene
+        run: node tests/browser.mjs target/release/pinchwheel.exe
+        timeout-minutes: 2
       - uses: actions/upload-artifact@v4
         with:
           name: pinchwheel-x64
