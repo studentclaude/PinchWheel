@@ -1,0 +1,28 @@
+name: Derle ve test et
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: cargo test --locked
+      - name: Derle
+        run: cargo build --release --locked
+        env:
+          # Ek bir calisma zamani kurulumu gerekmesin.
+          RUSTFLAGS: -C target-feature=+crt-static
+      - name: Teshis
+        run: target\release\pinchwheel.exe --diagnose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinchwheel-x64
+          path: target/release/pinchwheel.exe
